@@ -40,8 +40,34 @@ DEFAULT_QUERY = (
 SYNC_QUERY = os.getenv("GMAIL_SYNC_QUERY", DEFAULT_QUERY)
 SYNC_DAYS = int(os.getenv("GMAIL_SYNC_DAYS", "7"))
 SYNC_MAX_THREADS = int(os.getenv("GMAIL_SYNC_MAX_THREADS", "50"))
+CATCH_UP_MAX_THREADS = int(os.getenv("GMAIL_CATCH_UP_MAX_THREADS", "2000"))
 
 STATUS_PATH = config.OUTPUT_DIR / "gmail_sync_status.json"
+
+# Gmail meters quota per user per minute, and this project's ceiling is low:
+# a back-to-back catch-up tripped it after ~60 threads (2026-10). Pace the gets
+# to about one a second, and when the limit still hits, wait out the minute
+# and resume rather than failing the whole sync.
+_GET_SPACING_S = 1.0
+_RATE_LIMIT_WAIT_S = 65
+_RATE_LIMIT_TRIES = 5
+
+
+def _is_rate_limited(exc: Exception) -> bool:
+    status = getattr(getattr(exc, "resp", None), "status", None)
+    return status in (403, 429) and "ateLimitExceeded" in str(exc)
+
+
+def _execute(request, *, sleep=time.sleep):
+    """``request.execute()`` that waits out per-minute quota exhaustion."""
+    for attempt in range(_RATE_LIMIT_TRIES):
+        try:
+            return request.execute(num_retries=2)
+        except Exception as exc:
+            if not _is_rate_limited(exc) or attempt == _RATE_LIMIT_TRIES - 1:
+                raise
+            sleep(_RATE_LIMIT_WAIT_S)
+
 
 # One sync at a time: the 15-minute job and POST /api/sync-now share this.
 _sync_lock = threading.Lock()
@@ -135,6 +161,11 @@ def _credentials():
     rec = google_auth.token_record()
     if not rec:
         raise RuntimeError("not logged in — no Google refresh token stored")
+    if not google_auth.has_gmail_scope(rec):
+        raise RuntimeError(
+            "Gmail access was not granted at the last Google login. Sign in "
+            "again at /auth/login and tick \"View your email messages and "
+            "settings\" on the consent screen.")
     return Credentials.from_authorized_user_info(rec)
 
 
@@ -145,29 +176,35 @@ def _service():
     return build("gmail", "v1", credentials=_credentials(), cache_discovery=False)
 
 
-def fetch_recent_threads(days: int = SYNC_DAYS,
-                         max_threads: int = SYNC_MAX_THREADS,
-                         query: str = SYNC_QUERY) -> list[dict]:
-    """Recent job-related threads, already mapped for gmail_sync."""
+def iter_recent_threads(days: int = SYNC_DAYS,
+                        max_threads: int = SYNC_MAX_THREADS,
+                        query: str = SYNC_QUERY):
+    """Yield recent job-related threads, newest first, mapped for gmail_sync."""
     svc = _service()
     q = f"newer_than:{days}d {query}".strip()
     refs: list[dict] = []
     page_token = None
     while len(refs) < max_threads:
-        resp = svc.users().threads().list(
+        resp = _execute(svc.users().threads().list(
             userId="me", q=q, maxResults=min(max_threads - len(refs), 100),
             pageToken=page_token,
-        ).execute()
+        ))
         refs.extend(resp.get("threads") or [])
         page_token = resp.get("nextPageToken")
         if not page_token:
             break
-    out = []
     for ref in refs[:max_threads]:
-        raw = svc.users().threads().get(
-            userId="me", id=ref["id"], format="full").execute()
-        out.append(thread_to_record(raw))
-    return out
+        raw = _execute(svc.users().threads().get(
+            userId="me", id=ref["id"], format="full"))
+        yield thread_to_record(raw)
+        time.sleep(_GET_SPACING_S)
+
+
+def fetch_recent_threads(days: int = SYNC_DAYS,
+                         max_threads: int = SYNC_MAX_THREADS,
+                         query: str = SYNC_QUERY) -> list[dict]:
+    """Recent job-related threads, already mapped for gmail_sync."""
+    return list(iter_recent_threads(days, max_threads, query))
 
 
 # --- Sync orchestration + status -------------------------------------------------
@@ -190,7 +227,27 @@ def sync_running() -> bool:
     return _sync_lock.locked()
 
 
-def run_sync(days: int = SYNC_DAYS, max_threads: int = SYNC_MAX_THREADS) -> dict:
+def catch_up_days(last_sync: str | None, floor: int = SYNC_DAYS,
+                  now: datetime | None = None) -> int:
+    """Look-back window that covers everything since the last good sync.
+
+    A fixed window silently loses mail whenever sync is down longer than it
+    (laptop off, expired grant). Widen to the gap plus a day of overlap;
+    dedupe in gmail_sync makes the re-scanned overlap free.
+    """
+    if not last_sync:
+        return floor
+    try:
+        last = datetime.fromisoformat(last_sync)
+    except ValueError:
+        return floor
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    gap = ((now or datetime.now(timezone.utc)) - last).days + 2
+    return max(floor, gap)
+
+
+def run_sync(days: int | None = None, max_threads: int | None = None) -> dict:
     """Fetch → classify/dedupe/persist (gmail_sync) → record status.
 
     Returns the status dict. Never raises: an error lands in ``last_error`` so
@@ -202,8 +259,16 @@ def run_sync(days: int = SYNC_DAYS, max_threads: int = SYNC_MAX_THREADS) -> dict
     if not _sync_lock.acquire(blocking=False):
         return load_status()
     try:
+        threads: list[dict] = []
         try:
-            threads = fetch_recent_threads(days=days, max_threads=max_threads)
+            if days is None:
+                days = catch_up_days(load_status().get("last_sync"))
+            if max_threads is None:
+                # A catch-up must not be truncated: threads come newest first,
+                # so a cap would drop the oldest mail of the outage for good.
+                max_threads = (SYNC_MAX_THREADS if days <= SYNC_DAYS
+                               else CATCH_UP_MAX_THREADS)
+            threads.extend(iter_recent_threads(days=days, max_threads=max_threads))
             summary = sync_threads(threads)
             status = {
                 "last_sync": datetime.now(timezone.utc).isoformat(),
@@ -216,6 +281,15 @@ def run_sync(days: int = SYNC_DAYS, max_threads: int = SYNC_MAX_THREADS) -> dict
             status = load_status()
             status["last_error"] = f"{type(exc).__name__}: {exc}"
             status["last_error_at"] = datetime.now(timezone.utc).isoformat()
+            # Keep what was fetched before the failure (dedupe makes the next
+            # run's re-scan free) but leave last_sync alone, so that run
+            # covers the same window again instead of skipping past the gap.
+            if threads:
+                try:
+                    sync_threads(threads)
+                    status["partial"] = len(threads)
+                except Exception:
+                    pass
         _write_status(status)
         return status
     finally:

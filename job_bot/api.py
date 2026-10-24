@@ -176,7 +176,7 @@ def sync_status() -> dict:
     """Last sync time/result for the dashboard's sync indicator."""
     status = gmail_client.load_status()
     status["running"] = gmail_client.sync_running()
-    status["gmail_connected"] = google_auth.token_record() is not None
+    status["gmail_connected"] = google_auth.has_gmail_scope()
     status["interval_minutes"] = 15
     return status
 
@@ -189,7 +189,7 @@ def sync_now() -> dict:
                             status_code=409)
     status = gmail_client.run_sync()
     status["running"] = False
-    status["gmail_connected"] = True
+    status["gmail_connected"] = google_auth.has_gmail_scope()
     return status
 
 

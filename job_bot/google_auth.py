@@ -47,6 +47,8 @@ SCOPES = [
     "https://www.googleapis.com/auth/gmail.readonly",
 ]
 
+GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+
 TOKEN_PATH = config.OUTPUT_DIR / "google_token.json"
 SESSION_PATH = config.OUTPUT_DIR / "app_session.json"
 SESSION_COOKIE = "jobbot_session"
@@ -84,6 +86,9 @@ def build_auth_url(next_url: str = "/") -> str:
         "scope": " ".join(SCOPES),
         "access_type": "offline",
         "prompt": "consent",
+        # Carry forward scopes granted earlier, so an unticked box on a later
+        # consent screen can't quietly drop Gmail access.
+        "include_granted_scopes": "true",
         "state": state,
     })
 
@@ -134,6 +139,14 @@ def exchange_code(code: str) -> dict:
         except Exception:
             refresh = None
 
+    scopes = (tok.get("scope") or " ".join(SCOPES)).split()
+    # Google's consent screen lets each scope be unticked. A grant without
+    # Gmail still logs the dashboard in, but saving it over a working token
+    # broke sync for two weeks (2026-10) behind a bare 403. Keep the old
+    # Gmail-capable token in that case; otherwise save and let sync explain.
+    if GMAIL_SCOPE not in scopes and has_gmail_scope(token_record()):
+        return claims
+
     record = {
         # google.oauth2.credentials.Credentials.from_authorized_user_info shape
         "type": "authorized_user",
@@ -141,7 +154,7 @@ def exchange_code(code: str) -> dict:
         "client_secret": GOOGLE_CLIENT_SECRET,
         "refresh_token": refresh,
         "token": tok.get("access_token"),
-        "scopes": (tok.get("scope") or " ".join(SCOPES)).split(),
+        "scopes": scopes,
         # our extras (ignored by google-auth):
         "email": claims.get("email"),
         "obtained_at": time.time(),
@@ -160,6 +173,13 @@ def token_record() -> dict | None:
         return rec if rec.get("refresh_token") else None
     except Exception:
         return None
+
+
+def has_gmail_scope(rec: dict | None = None) -> bool:
+    """True when the stored grant (or ``rec``) includes Gmail read access."""
+    if rec is None:
+        rec = token_record()
+    return bool(rec) and GMAIL_SCOPE in (rec.get("scopes") or [])
 
 
 def google_email() -> str | None:

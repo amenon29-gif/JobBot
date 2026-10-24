@@ -159,3 +159,60 @@ if __name__ == "__main__":
     test_outbound_reply_ignored_for_status()
     test_empty_and_missing_fields_are_safe()
     print("\nall gmail_client transform tests passed")
+
+
+def test_catch_up_window_covers_outage():
+    from datetime import datetime, timezone
+    from job_bot.gmail_client import catch_up_days
+
+    now = datetime(2026, 10, 20, 18, tzinfo=timezone.utc)
+    assert catch_up_days(None, floor=7, now=now) == 7
+    assert catch_up_days("garbage", floor=7, now=now) == 7
+    # Synced an hour ago: the normal window still applies.
+    assert catch_up_days("2026-10-20T17:00:00+00:00", floor=7, now=now) == 7
+    # Down since Oct 6: the window must reach back past it.
+    assert catch_up_days("2026-10-06T20:43:47+00:00", floor=7, now=now) >= 15
+
+
+def test_gmail_scope_detection():
+    from job_bot.google_auth import GMAIL_SCOPE, has_gmail_scope
+
+    assert has_gmail_scope({"scopes": ["openid", GMAIL_SCOPE]})
+    assert not has_gmail_scope({"scopes": ["openid",
+                                "https://www.googleapis.com/auth/userinfo.email"]})
+    assert not has_gmail_scope({})
+
+
+def test_execute_waits_out_rate_limit():
+    from job_bot import gmail_client as g
+
+    class Limited(Exception):
+        resp = type("R", (), {"status": 403})()
+
+        def __str__(self):
+            return "Quota exceeded ... 'reason': 'rateLimitExceeded'"
+
+    class Req:
+        calls = 0
+
+        def execute(self, num_retries=0):
+            Req.calls += 1
+            if Req.calls < 3:
+                raise Limited()
+            return {"ok": True}
+
+    waits = []
+    assert g._execute(Req(), sleep=waits.append) == {"ok": True}
+    assert len(waits) == 2
+
+
+def test_execute_reraises_other_errors():
+    import pytest
+    from job_bot import gmail_client as g
+
+    class Req:
+        def execute(self, num_retries=0):
+            raise ValueError("boom")
+
+    with pytest.raises(ValueError):
+        g._execute(Req(), sleep=lambda s: None)
