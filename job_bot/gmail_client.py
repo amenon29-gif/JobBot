@@ -280,6 +280,14 @@ def run_sync(days: int | None = None, max_threads: int | None = None) -> dict:
         except Exception as exc:
             status = load_status()
             status["last_error"] = f"{type(exc).__name__}: {exc}"
+            if google_auth.is_invalid_grant(exc):
+                google_auth.mark_revoked()
+                status["last_error"] = (
+                    "Google expired or revoked the saved Gmail sign-in. Sign in "
+                    "again and tick \"View your email messages and settings\". "
+                    "If this recurs about weekly, the Google Cloud OAuth app is "
+                    "in Testing mode (7-day refresh tokens): publish it to "
+                    "Production on the OAuth consent screen page.")
             status["last_error_at"] = datetime.now(timezone.utc).isoformat()
             # Keep what was fetched before the failure (dedupe makes the next
             # run's re-scan free) but leave last_sync alone, so that run

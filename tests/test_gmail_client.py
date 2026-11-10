@@ -216,3 +216,62 @@ def test_execute_reraises_other_errors():
 
     with pytest.raises(ValueError):
         g._execute(Req(), sleep=lambda s: None)
+
+
+def test_revoked_grant_is_not_gmail_capable():
+    from job_bot.google_auth import GMAIL_SCOPE, has_gmail_scope
+
+    assert not has_gmail_scope({"scopes": [GMAIL_SCOPE], "revoked_at": 1.0})
+
+
+def test_login_without_gmail_replaces_a_revoked_token(tmp_path, monkeypatch):
+    """A dead Gmail token must not be kept over a fresh (non-Gmail) login."""
+    import json
+    from job_bot import google_auth as ga
+
+    token = tmp_path / "google_token.json"
+    monkeypatch.setattr(ga, "TOKEN_PATH", token)
+    monkeypatch.setattr(ga.config, "ensure_dirs", lambda: None)
+
+    class Resp:
+        status_code = 200
+
+        def json(self):
+            return {"access_token": "new", "refresh_token": "r2",
+                    "scope": "openid email"}
+
+    monkeypatch.setattr(ga.requests, "post", lambda *a, **k: Resp())
+
+    # Live Gmail token: the guard keeps it.
+    token.write_text(json.dumps({"refresh_token": "r1",
+                                 "scopes": [ga.GMAIL_SCOPE]}))
+    ga.exchange_code("c")
+    assert json.loads(token.read_text())["refresh_token"] == "r1"
+
+    # Revoked Gmail token: the new login wins, and sync will explain.
+    ga.mark_revoked()
+    ga.exchange_code("c")
+    assert json.loads(token.read_text())["refresh_token"] == "r2"
+
+
+def test_invalid_grant_marks_token_revoked(tmp_path, monkeypatch):
+    import json
+    from job_bot import gmail_client as g, google_auth as ga
+
+    token = tmp_path / "google_token.json"
+    token.write_text(json.dumps({"refresh_token": "r1",
+                                 "scopes": [ga.GMAIL_SCOPE]}))
+    monkeypatch.setattr(ga, "TOKEN_PATH", token)
+    monkeypatch.setattr(g, "load_status", lambda: {})
+    written = {}
+    monkeypatch.setattr(g, "_write_status", written.update)
+    monkeypatch.setattr(g, "catch_up_days", lambda _: 7)
+
+    def boom(**_):
+        raise RuntimeError("invalid_grant: Token has been expired or revoked.")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(g, "iter_recent_threads", boom)
+    g.run_sync()
+    assert not ga.has_gmail_scope()
+    assert "Sign in again" in written["last_error"]

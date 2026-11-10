@@ -176,10 +176,30 @@ def token_record() -> dict | None:
 
 
 def has_gmail_scope(rec: dict | None = None) -> bool:
-    """True when the stored grant (or ``rec``) includes Gmail read access."""
+    """True when the stored grant (or ``rec``) includes *working* Gmail access.
+
+    A grant Google has revoked (``invalid_grant``) doesn't count: it can't
+    read mail, and treating it as Gmail-capable made the guard in
+    ``exchange_code`` keep a dead token over a fresh login (2026-11).
+    """
     if rec is None:
         rec = token_record()
-    return bool(rec) and GMAIL_SCOPE in (rec.get("scopes") or [])
+    return (bool(rec) and not rec.get("revoked_at")
+            and GMAIL_SCOPE in (rec.get("scopes") or []))
+
+
+def mark_revoked() -> None:
+    """Flag the stored grant as rejected by Google so the UI asks for a login."""
+    rec = token_record()
+    if not rec or rec.get("revoked_at"):
+        return
+    rec["revoked_at"] = time.time()
+    TOKEN_PATH.write_text(json.dumps(rec, indent=2), encoding="utf-8")
+
+
+def is_invalid_grant(exc: BaseException) -> bool:
+    """True for Google's "refresh token expired or revoked" failure."""
+    return "invalid_grant" in str(exc)
 
 
 def google_email() -> str | None:

@@ -61,7 +61,10 @@ export function SyncIndicator() {
 
   return (
     <div className="flex items-center gap-2 rounded-full border border-border bg-card py-1 pl-3 pr-1 text-xs text-muted-foreground">
-      {status.last_error ? (
+      {/* A run in progress outranks the previous run's error: right after a
+          re-login the catch-up sync can take minutes, and showing the stale
+          error the whole time looked like the login had failed. */}
+      {status.last_error && !busy ? (
         <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400" title={status.last_error}>
           <AlertCircle size={13} /> sync error
         </span>
@@ -75,7 +78,7 @@ export function SyncIndicator() {
           )}
         </span>
       )}
-      {/invalid_grant|expired|revoked/i.test(status.last_error ?? '') && (
+      {!busy && /invalid_grant|expired|revoked/i.test(status.last_error ?? '') && (
         <a href="/auth/login" className="font-medium text-primary underline underline-offset-4">
           Reconnect Google
         </a>
