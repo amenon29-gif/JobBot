@@ -328,10 +328,12 @@ see [What's next](#whats-next).
 | `templates/` | Starting points for your private `COACH.md` and `COACH_STATE.md`, plus LaTeX résumé, master-résumé and cover-letter templates in `templates/resume/`. |
 | [`docs/resume_rules.md`](docs/resume_rules.md), [`docs/overleaf.md`](docs/overleaf.md) | Résumé and cover-letter rules (truth, wording, layout, the three measured checks) and the Overleaf/LaTeX build loop. |
 | `tools/check_resume.py` | Measures a résumé or letter PDF: page count, one-line bullet fill, bottom whitespace, broken glyphs an ATS can't read, repeated verbs, bullets per entry. `python tools/check_resume.py resume.pdf` (`--letter`, `--master`, `--tex file.tex`). |
+| [`docs/coaching_rules.md`](docs/coaching_rules.md) | Coaching tone, what the coach may claim (read the email before naming its status), and when to write memory. |
+| [`.github/SECURITY.md`](.github/SECURITY.md) | Where your data lives and how to report a vulnerability. CI (`.github/workflows/ci.yml`) runs the tests and blocks any push that tracks a private file. |
 | `.claude/skills/linkedin-networking`, `.claude/skills/master-resume` | Claude Code skills: draft LinkedIn notes from the profile open in Chrome and log them to `outreach`; build and maintain the multi-page master résumé in Overleaf. |
 
-The résumé checker, LaTeX templates, résumé rules and the two skills above are
-adapted from [johnpluto2k/JobBot](https://github.com/johnpluto2k/JobBot)
+The résumé checker, LaTeX templates, résumé and coaching rules, CI and security
+policy, the two skills above, and parts of the agents' rules are adapted from [johnpluto2k/JobBot](https://github.com/johnpluto2k/JobBot)
 (MIT License).
 
 ---

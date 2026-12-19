@@ -14,4 +14,12 @@ burning API cost on a long tail of low-priority postings.
 After each package renders, run `python tools/check_resume.py <resume.pdf>`
 (and `--letter` on a cover-letter PDF) and report its RESULT line with any
 FAIL lines. A FAIL is not "ready". Layout and wording rules:
-`docs/resume_rules.md`.
+`docs/resume_rules.md`. Never say a check passed unless you ran it.
+
+Before generating, read the posting and tell the parent in two lines the
+honest fit and the real gaps; flag a clearly poor fit instead of building.
+List the posting's key terms as covered or gap: gaps are reported, never
+papered over. Use the same graduation or start date as any earlier
+application to the same employer (recruiters see every one), and stop to ask
+if the role type and that date clash (a full-time role against an internship
+date).

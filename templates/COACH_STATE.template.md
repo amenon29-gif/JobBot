@@ -33,6 +33,14 @@ End by asking which one to take first.
 
 - <YYYY-MM-DD> — <the mistaken claim> → <what is actually true>.
 
+## Résumé choices
+- **Bullet counts:** <e.g. main job 5, other jobs 3, projects 3, leadership 2> (also `resume/bullet_counts.json` for `tools/check_resume.py`)
+- **Header line:** <city, phone, email, links exactly as they should print>
+- **Entries off by default:** <e.g. an older job; ask per employer>
+
+## Verified facts (wording I approved)
+- <role>: <title, dates, the numbers I stand behind>
+
 ## Operating rules
 
 - <e.g. "Bullets-first: the coach delivers tailored bullets; I format the

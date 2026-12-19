@@ -1,0 +1,48 @@
+# Adapted from johnpluto2k/JobBot (MIT License).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  no-personal-files:
+    # Runs first and fast: this repo is public, and a private file pushed once
+    # stays in history. data/, documents/, inputs/, COACH*.md and .env hold the
+    # owner's applications, résumés, Gmail token and coaching memory.
+    name: No private files tracked
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          leaked=$(git ls-files \
+            | grep -E '^(data|documents|inputs|resume|applications)/|(^|/)COACH(_STATE)?\.md$|(^|/)\.env($|\.)|google_token\.json$' \
+            | grep -vxE 'data/sample_jd_[a-z0-9_]+\.txt|\.env\.example' || true)
+          if [ -n "$leaked" ]; then
+            echo "Private files must never be committed:" >&2
+            echo "$leaked" >&2
+            exit 1
+          fi
+
+  test:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pytest -q
+      - name: Example résumé passes the checker
+        run: python tools/check_resume.py examples/sam_rivera_resume.pdf --tex examples/sam_rivera_resume.tex

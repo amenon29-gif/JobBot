@@ -28,6 +28,9 @@ on their search rather than a code change. Then:
    It is gitignored and local-only. If it is missing, coaching isn't configured
    yet: point the owner at `templates/COACH.template.md` and
    `docs/SETUP_PROMPT.md`, then coach from the snapshot alone.
+   `docs/coaching_rules.md` (tracked) holds the shared detail: tone, what the
+   coach may claim, reading an email before naming its status, UTC dates, and
+   when to write memory.
 
 2. **Read `COACH_STATE.md`** next. It is the running memory of the coaching
    conversation: decisions already made (don't relitigate), corrections to

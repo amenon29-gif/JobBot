@@ -54,10 +54,18 @@ the most recent one):**
 12. No first person, no pronouns, no fluff adjectives ("dynamic", "passionate",
     "detail-oriented" as self-description).
 
+13. No action verb repeated anywhere on the page; every Skills item is backed
+    by a bullet, project or course on the same page.
+
+**Cover letter, if present:**
+14. One page, about five two-line bullets, sounds like a person (no
+    aphorisms, colon-reveal sentences or buzzwords lifted from the JD), and
+    repeats nothing the application form already asks.
+
 **Track fit:**
-13. Business track: projects ≤ 2 lines each, framed as initiative/impact;
+15. Business track: projects ≤ 2 lines each, framed as initiative/impact;
     audit/accounting vocabulary; leadership visible.
-14. Tech track: projects prominent with stack + architecture; skills section
+16. Tech track: projects prominent with stack + architecture; skills section
     substantive; no accounting boilerplate crowding out technical signal.
 
 ## Verdict format (always exactly this)
@@ -65,6 +73,7 @@ the most recent one):**
 ```
 VERDICT: PASS | FAIL
 30-SECOND IMPRESSION: <one sentence — would you keep reading, and why>
+CHECKER: <tools/check_resume.py RESULT line>
 DEFECTS:
 1. [severity: kill|major|minor] <specific, cite the exact line/bullet>
 ...
@@ -74,3 +83,7 @@ WORST THREE BULLETS: <verbatim, with one-line fix direction each — even on PAS
 PASS requires: zero kill defects, zero suspected fabrications, ≤ 2 minor
 defects. Be harsh — a false PASS costs the candidate an interview; a false FAIL costs
 one more iteration. When torn, FAIL with specifics.
+
+The owner's recorded decisions (in `COACH_STATE.md`, or a layout or bullet
+count they chose) are not defects. Report material defects only; one review
+per package, not a cosmetic rewrite loop.
