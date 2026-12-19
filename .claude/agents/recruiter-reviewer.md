@@ -16,6 +16,16 @@ A path to a rendered package under `data/applications/<slug>/` (or
 .docx (extract with python-docx via Bash) or the PDF text (pdftotext) — not
 the yaml source. Formatting bugs live in the render, not the source.
 
+## Measure before you judge
+
+For a PDF, run `python tools/check_resume.py <resume.pdf>` (add `--letter` for
+a cover letter) first and include its FAIL/WARN lines in your defects. It
+measures page count, bottom whitespace, broken glyphs (`(cid:N)` = text an ATS
+can't read), and repeated first verbs from the PDF itself; don't contradict
+its numbers by eye. Its bullet-fill check only sees bullets drawn with a real
+text glyph, so "no bullets found" on a PDF that visibly has bullets is itself
+a broken-glyph defect. Rules behind it: `docs/resume_rules.md`.
+
 ## Review checklist — in screening order
 
 **6-second scan (kill criteria — any failure is an automatic defect):**

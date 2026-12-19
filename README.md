@@ -325,7 +325,14 @@ see [What's next](#whats-next).
 | [`docs/archive/`](docs/archive/) | Historical hand-off documents, including the July 2026 company-tracker refactor. |
 | [`web/README.md`](web/README.md) | The React dashboard: pages, endpoint map, dev-server workflow. |
 | `CLAUDE.md`, `AGENTS.md` | Auto-loaded project context for Claude Code and Codex: the two modes (engineering, coaching) and the traps. |
-| `templates/` | Starting points for your private `COACH.md` and `COACH_STATE.md`. |
+| `templates/` | Starting points for your private `COACH.md` and `COACH_STATE.md`, plus LaTeX résumé, master-résumé and cover-letter templates in `templates/resume/`. |
+| [`docs/resume_rules.md`](docs/resume_rules.md), [`docs/overleaf.md`](docs/overleaf.md) | Résumé and cover-letter rules (truth, wording, layout, the three measured checks) and the Overleaf/LaTeX build loop. |
+| `tools/check_resume.py` | Measures a résumé or letter PDF: page count, one-line bullet fill, bottom whitespace, broken glyphs an ATS can't read, repeated verbs, bullets per entry. `python tools/check_resume.py resume.pdf` (`--letter`, `--master`, `--tex file.tex`). |
+| `.claude/skills/linkedin-networking`, `.claude/skills/master-resume` | Claude Code skills: draft LinkedIn notes from the profile open in Chrome and log them to `outreach`; build and maintain the multi-page master résumé in Overleaf. |
+
+The résumé checker, LaTeX templates, résumé rules and the two skills above are
+adapted from [johnpluto2k/JobBot](https://github.com/johnpluto2k/JobBot)
+(MIT License).
 
 ---
 

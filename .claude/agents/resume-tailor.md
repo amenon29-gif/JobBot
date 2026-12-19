@@ -10,3 +10,8 @@ and where the output landed (`data/applications/<slug>/`). If asked to do this f
 multiple postings, do the highest-priority ones first and stop if more than
 ~5 packages would be generated in one run — flag that back instead of silently
 burning API cost on a long tail of low-priority postings.
+
+After each package renders, run `python tools/check_resume.py <resume.pdf>`
+(and `--letter` on a cover-letter PDF) and report its RESULT line with any
+FAIL lines. A FAIL is not "ready". Layout and wording rules:
+`docs/resume_rules.md`.
