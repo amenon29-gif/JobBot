@@ -86,7 +86,7 @@ that share the same grounding:
 | Entry point | How | Notes |
 | --- | --- | --- |
 | **Claude Code coaching mode** | Open Claude Code in this folder and ask "how am I doing" or "what should I focus on" | Auto-loads `CLAUDE.md`, which switches it into coaching mode. Can update coaching memory. |
-| **Career Coach terminal** | `scripts\career-coach.cmd` (also opened by the launcher) | Starts Claude Code with a resume-the-conversation prompt. |
+| **Career Coach terminal** | `scripts\career-coach.cmd` on Windows, `scripts/career-coach.sh` on macOS/Linux (also opened by the launcher) | Starts Claude Code with a resume-the-conversation prompt. |
 | **Dashboard Coach tab** | `http://localhost:8000` → Coach | Uses `job_bot/coach.py` and your Anthropic API key. Read-only: it cannot update memory or send mail. |
 
 Every entry point reads, in order:
@@ -174,6 +174,14 @@ duplicates. Without Orca, run `scripts\run-server.cmd` and
 `scripts\career-coach.cmd` in two terminals. The scripts locate the repo from
 their own path; nothing is hardcoded.
 
+**Launcher (macOS).** There's no Orca on macOS, so `start-job-bot.command` does
+the same job with two plain Terminal.app tabs: it skips starting the backend if
+one is already answering on `:8000`, otherwise opens a **Job Bot Server** tab
+and a **Career Coach** tab, then opens the dashboard once the backend answers.
+Double-click it in Finder, or run it from a terminal. For a desktop icon, copy
+or symlink it to `~/Desktop`. Without it, run `scripts/run-server.sh` and
+`scripts/career-coach.sh` in two terminals.
+
 **Dashboard.** One FastAPI process on port 8000 serves the React app and the
 JSON API. It is gated behind Sign in with Google and shows a Gmail sync chip in
 the header. Thirteen pages behind a grouped sidebar:
@@ -206,8 +214,9 @@ python -m job_bot.offers --compare                             # rank offers, CO
 python coach_snapshot.py .                                     # 6. the coach's read-only snapshot
 ```
 
-**Daily pipeline (unattended).** `run-job-bot-pipeline.cmd` starts Claude Code
-on `daily_pipeline_prompt.md`, which delegates to the subagents in
+**Daily pipeline (unattended).** `run-job-bot-pipeline.cmd` (Windows) /
+`run-job-bot-pipeline.command` (macOS/Linux) starts Claude Code on
+`daily_pipeline_prompt.md`, which delegates to the subagents in
 `.claude/agents/` (job-scout, resume-tailor, outreach-drafter, inbox-triager,
 growth-planner). It finds and drafts only. Nothing in this repo can send email
 or submit an application.

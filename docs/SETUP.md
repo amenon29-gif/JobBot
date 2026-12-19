@@ -126,8 +126,15 @@ runs one immediately. Use **Companies → Log a job** every time you apply.
 
 On Windows with [Orca](https://orca.dev) installed, `start-job-bot.cmd` does all
 of this and opens the coach terminal alongside. Without Orca, run
-`scripts\run-server.cmd` and `scripts\career-coach.cmd` in two terminals. All
-scripts locate the repo from their own path.
+`scripts\run-server.cmd` and `scripts\career-coach.cmd` in two terminals.
+
+On macOS, double-click `start-job-bot.command` (or run it from a terminal) -
+it opens the backend and Career Coach each in their own Terminal.app tab and
+opens the dashboard once the backend answers. Without it, run
+`scripts/run-server.sh` and `scripts/career-coach.sh` in two terminals. For a
+desktop shortcut, copy or symlink `start-job-bot.command` to `~/Desktop`; Finder
+runs `.command` files in Terminal on double-click. All scripts locate the repo
+from their own path.
 
 ## 7. Overleaf
 

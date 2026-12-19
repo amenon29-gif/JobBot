@@ -1,4 +1,5 @@
 .env
+.env.*
 __pycache__/
 *.pyc
 .venv/
@@ -40,3 +41,7 @@ Resume_Tailoring_Framework.md
 # COACH.md was purged from history 2026-08-25 before this repo went public.
 COACH.md
 COACH_STATE.md
+
+# Tool-provided skill symlinks into .venv (machine-specific)
+.agents/skills/developing-with-streamlit
+.claude/skills/developing-with-streamlit

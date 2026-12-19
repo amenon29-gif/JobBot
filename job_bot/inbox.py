@@ -33,19 +33,50 @@ SIGNALS: list[tuple[str, list[str], str]] = [
                    r"position (?:has been )?cancelled", r"do not meet the", r"not (?:be )?able to consider",
                    r"we are sorry to let you know", r"sorry to (?:inform|let you know)"],
      "Log the rejection; capture stage + ATS score for the rejection-analysis report."),
+    # "complete a .* video interview" / "on-demand .* interview" used to sit
+    # here. Both describe a self-recorded, submit-whenever HireVue-style
+    # screen, not a scheduled conversation — the "Confirm a time" action text
+    # doesn't even apply to one. A JPMorgan HireVue on-demand video screen was
+    # landing as a live interview because these matched before the ASYNC_VIDEO
+    # check below ever ran. Real live-interview phrasing (an actual invite to
+    # a call, a booked slot) still belongs here.
     ("interview_invite", [r"invite you to (?:a |an )?(?:first|phone|video|virtual|on)",
                           r"invite you to interview", r"invitation to interview", r"interview confirmation",
                           r"interview invitation", r"phone screen", r"video interview", r"virtual interview",
                           r"would like to meet", r"schedule (?:a|your) (?:call|interview|time)",
-                          r"book a time", r"superday", r"super day", r"selected to interview",
-                          r"pleased to invite you", r"complete a .* video interview", r"on-demand .* interview",
+                          r"book a time", r"superday", r"super day",
+                          # Requires past/completed selection language ("you have
+                          # been selected"), not the bare phrase "selected to
+                          # interview" — that also matches the routine hedge
+                          # "we'll let you know whether or not you are selected
+                          # to interview" in a plain application confirmation,
+                          # which fabricated a KPMG interview that never happened.
+                          r"you(?:'ve| have| were) been selected (?:for an interview|to interview)",
+                          r"pleased to invite you",
                           r"thank you for interviewing", r"details of your video conference interview",
-                          r"looks forward to speaking"],
+                          r"looks forward to speaking",
+                          # A live/scheduled call, not an invite verb: "<Company>
+                          # Interview Information", "FFA Upcoming Interview", "1st
+                          # Zoom Interview Information" all read as a real interview
+                          # to a person but matched none of the invite-phrasing
+                          # patterns above and fell through to 'other'. "Zoom
+                          # interview" is a synchronous call - keep it out of the
+                          # ASYNC_VIDEO_RE / assessment bucket, which is only for
+                          # self-recorded, submit-whenever screens.
+                          r"interview information", r"upcoming interview", r"zoom interview"],
      "Confirm a time, then generate a prep plan (python -m job_bot.pipeline --prep-plan)."),
-    ("assessment", [r"hirevue", r"online assessment", r"\bOA\b", r"coding (?:test|challenge)",
+    ("assessment", [r"hirevue", r"online assessment", r"\bOA\b", r"coding (?:test|challenge|assessment)",
                     r"take-home", r"hackerrank", r"codility", r"numerical reasoning",
                     r"complete (?:your |an |the )?(?:skills |online )?assessment", r"received your video",
-                    r"online screening", r"pre-interview assessment"],
+                    r"online screening", r"pre-interview assessment",
+                    r"complete a .* video interview", r"on-demand .* interview",
+                    r"(?:pre-?recorded|self-?recorded|record(?:ed)? your (?:responses|answers))",
+                    # IBM's own phrasing inverts the usual "complete your assessment"
+                    # order to "Assessments for completion" - a real assessment
+                    # invite (127919 Federal Strategy Consultant) matched none of
+                    # the patterns above and fell through to 'other', and an older
+                    # classifier had filed the whole batch as 'rejection'.
+                    r"assessments? for completion"],
      "Schedule a focused block; practice the matching question type (interview --drill)."),
     # Bare r"connect" and r"\bapplied\b" used to sit in this list. "connect"
     # matches "Coinbase Connect", "connect your wallet", every newsletter
@@ -83,7 +114,7 @@ TERMINAL_STATUSES = {"offer", "rejected"}
 # ATS / mail-infra domains and generic local-parts that are NOT the employer.
 ATS_DOMAINS = {"myworkday", "myworkdayjobs", "workday", "otp", "icims", "talent", "nurture",
                "avature", "jobvite", "lever", "hire", "greenhouse", "successfactors",
-               "smartrecruiters", "ashbyhq", "brassring", "oraclecloud", "icloud"}
+               "smartrecruiters", "ashbyhq", "brassring", "oraclecloud", "icloud", "bamboohr"}
 FREEMAIL = {"gmail", "outlook", "yahoo", "icloud", "hotmail", "proton"}
 GENERIC_PREFIXES = {"noreply", "no-reply", "donotreply", "do-not-reply", "notification",
                     "notifications", "globalhr", "hr", "careers", "talent", "recruiting",
@@ -94,7 +125,12 @@ GENERIC_PREFIXES = {"noreply", "no-reply", "donotreply", "do-not-reply", "notifi
 DOMAIN_NOISE = {"invalidemail", "myworkday", "workday", "echosign", "paycomonline", "msg",
                 "jobvite", "ripplematch", "oracle", "workflow", "modernhire", "shl", "yello",
                 "jotform", "newtonsoftware", "recruitix", "greenhouse-mail", "lever", "hire",
-                "icims", "talent", "nurture", "avature", "beehiiv", "linkedin", "paycom"}
+                "icims", "talent", "nurture", "avature", "beehiiv", "linkedin", "paycom",
+                # Bulk-mail / CRM campaign relays. A sender routed through one of
+                # these is never the employer itself — "viazohocrm.com" mangled
+                # into a fake company "Viazohocrm" for a sales nurture email.
+                "zohocrm", "zoho", "hubspot", "mailchimp", "sendgrid", "salesforce",
+                "pardot", "marketo", "constantcontact", "activecampaign", "klaviyo"}
 # Local-part codes that map to a specific employer.
 SENDER_PREFIX_MAP = {"wf": "Wells Fargo", "rb": "Federal Reserve Bank", "cbh": "Cherry Bekaert",
                      "aba": "American Bankers Association", "uhyus": "UHY",
@@ -105,6 +141,12 @@ SENDER_PREFIX_MAP = {"wf": "Wells Fargo", "rb": "Federal Reserve Bank", "cbh": "
 SENDER_DOMAIN_MAP = {"gt.com": "Grant Thornton", "thekrogerco.com": "Kroger",
                      "alaskaair.com": "Alaska Airlines", "claconnect.com": "CLA",
                      "schgroup.com": "SC&H Group", "castroco.com": "Castro & Company",
+                     # Domain-fallback squishes multi-word names into one token
+                     # ("westmonroe.com" -> "Westmonroe"), which canon() does not
+                     # reconcile with the spaced name a manually-logged job row
+                     # uses - a West Monroe rejection silently matched zero rows
+                     # and never advanced the tracker.
+                     "westmonroe.com": "West Monroe",
                      "uviewapts.com": "University View Apartments", "robinhood.com": "Robinhood",
                      "bofa.com": "Bank of America", "frb.gov": "Federal Reserve Board",
                      "jpmchase.com": "JPMorgan", "amazon.jobs": "Amazon", "cbiz.com": "CBIZ"}
@@ -116,7 +158,21 @@ COMPANY_HINTS = {"the scion group": "The Scion Group", "scion group": "The Scion
                  "jpmorganchase": "JPMorgan", "jpmorgan chase": "JPMorgan", "goldman sachs": "Goldman Sachs",
                  "dun & bradstreet": "Dun & Bradstreet", "cerity partners": "Cerity Partners",
                  "uline": "Uline", "usaa": "USAA", "crowe": "Crowe", "kroger": "Kroger",
-                 "citrin": "Citrin Cooperman", "raymond james": "Raymond James", "pepsico": "PepsiCo"}
+                 "citrin": "Citrin Cooperman", "raymond james": "Raymond James", "pepsico": "PepsiCo",
+                 # BambooHR relays Vamonos IT's mail; SMBC's campus mail mentions
+                 # Google (calendar links) in the body, which won on alias length.
+                 "vamonos it": "Vamonos IT", "vamonosit": "Vamonos IT",
+                 "smbc campus": "SMBC", "smbcgroup": "SMBC",
+                 # A separate employer from Accenture. Without the long alias,
+                 # "Accenture Federal Services Interview Availability" matched
+                 # plain "accenture" and gave Accenture an interview it never had.
+                 "accenture federal services": "Accenture Federal Services",
+                 "accenture federal": "Accenture Federal Services"}
+
+# Sender domains that are the employer itself and outrank any name mentioned in
+# the text: AFS mail routinely says "Accenture" in the body, which the alias
+# pass would otherwise match first.
+EMPLOYER_DOMAINS = {"afs.com": "Accenture Federal Services"}
 
 # Account-setup / credential / newsletter mail that should NOT be tracked as a status.
 NOISE_PATTERNS = [
@@ -135,6 +191,12 @@ NOISE_PATTERNS = [
     r"limited[- ]time", r"ends (?:today|tonight|soon)", r"shop now", r"free shipping",
     r"save (?:up to )?\$?\d+", r"redeem your", r"exclusive (?:deal|savings)",
     r"your (?:statement|balance) is ready", r"price drop", r"flash sale",
+    # Anti-fraud / scam-awareness mail. These use "job offer", "offer letter",
+    # etc. defensively — "here's how to spot a FAKE offer" — which tripped the
+    # offer classifier into recording an actual offer. IBM's recurring
+    # "Protect Yourself From Fake Job Offers" newsletter is one instance.
+    r"protect yourself from fake", r"(?:fake|fraudulent) job offer",
+    r"recruitment (?:scam|fraud)", r"job (?:offer )?scam",
 ]
 
 # Subject-only noise. These words are common inside legitimate recruiting mail
@@ -149,6 +211,11 @@ SUBJECT_NOISE_PATTERNS = [
     r"registration confirm", r"thank you for registering", r"you(?:'re| are) (?:now )?registered",
     r"registered for", r"event (?:confirmation|registration|reminder)", r"save the date",
     r"\bwebinar\b", r"info(?:rmation)? session", r"virtual session", r"career fair",
+    # Unsolicited "come work for us" blasts. These advertise an opening to a list;
+    # they are not a response to anything applied for. "Club Pilates - Sales Team
+    # Hiring Phone Screening" tripped the phone-screen rule and fabricated an
+    # interview for a job never applied to.
+    r"team hiring", r"hiring candidate", r"now hiring", r"hiring event", r"hiring day",
 ]
 
 # Sender local-parts that are marketing/newsletter streams, never a recruiter.
@@ -157,9 +224,26 @@ SUBJECT_NOISE_PATTERNS = [
 NEWSLETTER_SENDERS = {"newsletter", "newsletters", "news", "marketing", "promo", "promotions",
                       "digest", "bytes", "insights", "community", "events", "event", "webinars"}
 
+# Whole sender domains that are never a recruiter, no matter what the body says.
+# A Reddit digest quoting "job offer" in a post title, or a bulk-mail relay
+# domain, should never be able to win a status category on content alone.
+SOCIAL_NOISE_DOMAINS = {"redditmail.com", "reddit.com", "facebookmail.com", "quora.com",
+                        "pinterest.com", "nextdoor.com", "x.com", "twitter.com"}
+
+# Strips tracking-link URLs before any pattern match against body text. A long
+# base64-ish tracking token is effectively random text, and a short pattern
+# like the "OA" (online-assessment) abbreviation WILL eventually appear inside
+# one by coincidence with clean word boundaries either side — a Vivid Seats
+# concert-marketing email got filed as a job assessment this way, purely from
+# "...oa-Mix4eVUcF7p0Br..." inside a click-tracking link.
+_URL_RE = re.compile(r"https?://\S+|www\.\S+")
+
 
 def is_noise(subject: str, body: str = "", sender: str = "") -> bool:
-    t = f"{subject} {body}".lower()
+    host = sender.lower().split("@")[-1].strip().strip(">") if "@" in sender else ""
+    if any(host == d or host.endswith("." + d) for d in SOCIAL_NOISE_DOMAINS):
+        return True
+    t = f"{subject} {_URL_RE.sub(' ', body)}".lower()
     if any(re.search(p, t) for p in NOISE_PATTERNS):
         return True
     s = (subject or "").lower()
@@ -180,6 +264,13 @@ SHORT_ALIAS_MAX = 3
 
 
 def detect_company(text: str, sender: str = "", subject: str = "") -> str | None:
+    host = sender.lower().split("@")[-1].strip().strip(">") if "@" in sender else ""
+    if any(host == d or host.endswith("." + d) for d in SOCIAL_NOISE_DOMAINS):
+        return None
+    for dom, disp in EMPLOYER_DOMAINS.items():
+        if host == dom or host.endswith("." + dom):
+            return disp
+    text = _URL_RE.sub(" ", text)
     hay = f"{sender} {text}".lower()
     strong = f"{sender} {subject}".lower() if subject else hay
     # 1. Known employer name in subject/body/sender — match longest alias first.
@@ -210,23 +301,74 @@ def detect_company(text: str, sender: str = "", subject: str = "") -> str | None
         labels = [x for x in host.split(".") if x]
         if len(labels) >= 2:
             dom = labels[-2]
-            if (dom not in ATS_DOMAINS and dom not in FREEMAIL and dom not in DOMAIN_NOISE
+            # Substring, not equality: campaign relays prefix their tenant onto the
+            # domain ("viazohocrm.com"), which an exact-match check waved through
+            # and capitalized into the fake employer "Viazohocrm".
+            relay = any(tok in dom for tok in DOMAIN_NOISE)
+            if (dom not in ATS_DOMAINS and dom not in FREEMAIL and not relay
                     and len(dom) >= 3 and not dom.isdigit()):
                 return dom.capitalize()
     return None
 
 
+# A subject that plainly reads as an application-received confirmation. Real
+# confirmation emails often carry boilerplate ("we'll reach out to schedule an
+# interview if you're a match") that would otherwise win interview_invite —
+# checked earlier in SIGNALS — purely from body text. The subject is the one
+# line the sender wrote on purpose; it outranks body boilerplate.
+_CONFIRMATION_SUBJECT_RE = re.compile(
+    r"received your (?:job )?application|application (?:has been |was )?(?:received|submitted)"
+    r"|thank you for applying|thank you for your application|successfully (?:applied|submitted)"
+    r"|application is (?:now )?complete", re.I)
+
+# A self-recorded, submit-whenever video screen (HireVue and equivalents), not
+# a scheduled conversation with a person. Checked before SIGNALS because
+# "video interview" alone — kept as a genuine interview_invite trigger for a
+# live/scheduled call — would otherwise win first: JPMorgan's HireVue email
+# ("complete your required on-demand/recorded video interview") matched
+# "video interview" and was recorded as a real interview that never happened.
+_ASYNC_VIDEO_RE = re.compile(
+    r"on-?demand.{0,20}(?:video )?interview|record(?:ed)?.{0,20}video interview"
+    r"|pre-?recorded (?:video )?interview"
+    # LSEG's own product literally names itself "Video Interview Assessment" -
+    # a self-recorded screen, not a scheduled call. "video interview" alone
+    # would have matched the interview_invite signal below first and logged a
+    # real interview that never happened.
+    r"|video interview assessment", re.I)
+
+
+# Boilerplate that *denies* an offer. Wells Fargo's rejection footer reads
+# "Note: This email is not an offer of employment." and "offer of employment"
+# alone won the offer signal (checked before rejection), so a plain rejection
+# showed up in the funnel as an offer (2026-11). Strip these before matching.
+_NEGATED_OFFER_RE = re.compile(
+    r"\b(?:is|does|shall|will|should) not (?:be )?(?:constitute |considered |construed as )?"
+    r"(?:an? |any )?(?:formal |binding )?(?:offer of employment|employment offer|job offer|offer)\b",
+    re.I)
+
+
 def classify_email(subject: str, body: str = "", sender: str = "") -> dict:
-    text = f"{subject}\n{body}".lower()
+    text = f"{subject}\n{_URL_RE.sub(' ', body)}".lower()
+    text = _NEGATED_OFFER_RE.sub(" ", text)
     category, action = "other", "Review and file; no clear action."
     # Noise first. gmail_sync already pre-filters with is_noise(), but every
     # other caller (CLI triage, tests, pasted text) reached SIGNALS directly and
     # newsletters could still earn a recruiting label.
     if not is_noise(subject, body, sender):
-        for cat, patterns, act in SIGNALS:
-            if any(re.search(p, text, re.I) for p in patterns):
-                category, action = cat, act
-                break
+        host = sender.lower().split("@")[-1].strip().strip(">") if "@" in sender else ""
+        is_hirevue_sender = host == "hirevue.com" or host.endswith(".hirevue.com")
+        if _CONFIRMATION_SUBJECT_RE.search(subject or ""):
+            category, action = ("recruiter_reply",
+                                 "Reply promptly; if warm, ask about timeline and next steps.")
+        elif is_hirevue_sender or _ASYNC_VIDEO_RE.search(text):
+            category, action = ("assessment",
+                                 "Schedule a focused block; practice the matching question type "
+                                 "(interview --drill).")
+        else:
+            for cat, patterns, act in SIGNALS:
+                if any(re.search(p, text, re.I) for p in patterns):
+                    category, action = cat, act
+                    break
     return {
         "category": category,
         "action": action,
@@ -254,8 +396,48 @@ def _matching_jobs(con, company: str | None) -> list:
     target = (canon(company) or "").strip().lower()
     if not target:
         return []
-    rows = con.execute("SELECT id, company, status FROM jobs ORDER BY priority DESC").fetchall()
+    rows = con.execute("SELECT id, company, status, title FROM jobs ORDER BY priority DESC").fetchall()
     return [r for r in rows if (canon(r["company"] or "") or "").strip().lower() == target]
+
+
+# Function words too common to disambiguate one posting from another at the
+# same employer - left in, "Strategy" vs "Strategy People" or "Associate" vs
+# "Intern" still disambiguates fine on the words that remain.
+_TITLE_STOPWORDS = {
+    "the", "a", "an", "of", "and", "or", "in", "at", "to", "for", "with", "on",
+    "your", "you", "we", "is", "are", "position", "role", "job", "opening",
+    "application", "applications", "open", "evergreen", "multiple", "locations",
+    "location", "summer", "fall", "spring", "winter",
+}
+
+
+def _title_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]{3,}", (text or "").lower()) if w not in _TITLE_STOPWORDS}
+
+
+def _disambiguate(candidates: list, text: str) -> list:
+    """Narrow same-company matches down to the ONE posting an email is about.
+
+    Company-only matching used to apply a status change to every non-terminal
+    posting at that employer in one shot. Navy Federal alone had 24 open rows
+    at once - a single rejection email for one of them would have marked all
+    24 rejected. Score each candidate's job title against the email text; act
+    only when exactly one candidate is the clear best match. Ambiguous (no
+    title words in the email, or a tie) means touch nothing rather than guess
+    wrong - the email is still recorded either way.
+    """
+    if len(candidates) <= 1:
+        return list(candidates)
+    text_words = _title_words(text)
+    if not text_words:
+        return []
+    scored = sorted(
+        ((len(_title_words(c["title"]) & text_words), c) for c in candidates),
+        key=lambda pair: pair[0], reverse=True,
+    )
+    if scored[0][0] > 0 and (len(scored) == 1 or scored[0][0] > scored[1][0]):
+        return [scored[0][1]]
+    return []
 
 
 def record_email(received_at: str, sender: str, subject: str, body: str = "",
@@ -300,9 +482,13 @@ def record_email(received_at: str, sender: str, subject: str, body: str = "",
             # hints 'networking', which used to overwrite the 'applied' the owner had
             # just logged through intake - a downgrade in the tracker UI.
             hint_rank = STATUS_RANK.get(result["status_hint"], 0)
-            ids = [m["id"] for m in matches
-                   if STATUS_RANK.get(m["status"] or "new", 0) < hint_rank
-                   and (m["status"] or "") not in TERMINAL_STATUSES]
+            candidates = [m for m in matches
+                         if STATUS_RANK.get(m["status"] or "new", 0) < hint_rank
+                         and (m["status"] or "") not in TERMINAL_STATUSES]
+            # Multiple active postings at the same employer: only apply the
+            # status change to the one the email is actually about.
+            winners = _disambiguate(candidates, f"{subject}\n{body}") if len(candidates) > 1 else candidates
+            ids = [m["id"] for m in winners]
             if ids:
                 con.execute(
                     "UPDATE jobs SET status=? WHERE id IN (%s)" % ",".join("?" * len(ids)),

@@ -110,7 +110,8 @@ or what you'd change, and make the changes I approve.
 result honestly. Run `python coach_snapshot.py .` and confirm the `freshness`
 block reflects the sync from step 6. Run `git status` and confirm no private
 file is tracked. Show me how to start everything day to day (`start-job-bot.cmd`
-on Windows with Orca, or `scripts/run-server.cmd` plus `scripts/career-coach.cmd`).
+on Windows with Orca, `start-job-bot.command` on macOS, or
+`scripts/run-server.{cmd,sh}` plus `scripts/career-coach.{cmd,sh}`).
 Finish by switching into coaching mode as `CLAUDE.md` describes: deliver the
 START HERE briefing you wrote in step 5 and ask me which agenda item to take
 first.

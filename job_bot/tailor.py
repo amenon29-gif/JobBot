@@ -11,7 +11,7 @@ from __future__ import annotations
 import re as _re
 from datetime import date as _date
 
-from . import candidate, config
+from . import config
 from .jd_models import JobPosting
 from .resume_models import TailoredEducation, TailoredResume, TailoredRole
 from .similarity import contains_phrase, tfidf_cosine
@@ -127,19 +127,6 @@ def _order_skills(profile: dict, job: JobPosting) -> list[str]:
     return matching + rest
 
 
-def _summary(profile: dict, job: JobPosting, top_skills: list[str]) -> str:
-    edu = (profile.get("education") or [{}])[0]
-    grad = edu.get("graduation_date") or ""
-    role = job.role_type or job.title or "the role"
-    skills = ", ".join(top_skills[:4]) or "data analysis and finance"
-    major = candidate.major(profile) or "Motivated"
-    school = candidate.school(profile)
-    where = f"{school}, graduating {grad}" if school else f"graduating {grad}"
-    return (f"{major} student ({where}) targeting {role}. "
-            f"Strengths in {skills} — combining technical skills with client "
-            f"service, compliance, & business problem-solving.").strip()
-
-
 def tailor_resume(profile: dict, job: JobPosting, use_llm: bool | None = None) -> TailoredResume:
     jd_aliases = _jd_aliases(job)
     jd_text = job.raw_text
@@ -161,7 +148,6 @@ def tailor_resume(profile: dict, job: JobPosting, use_llm: bool | None = None) -
     )[: MAX_ROLES["projects"]]
 
     skills = _order_skills(profile, job)
-    summary = _summary(profile, job, skills)
 
     personal = profile.get("personal", {})
     contact_bits = [personal.get("phone"), personal.get("email"),
@@ -181,7 +167,6 @@ def tailor_resume(profile: dict, job: JobPosting, use_llm: bool | None = None) -
     resume = TailoredResume(
         name=personal.get("name"),
         contact_line=contact_line,
-        summary=summary,
         education=edu_out,
         experience=[r for r, _ in experiences],
         leadership=[r for r, _ in leadership],

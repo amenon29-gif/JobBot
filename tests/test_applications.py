@@ -126,3 +126,15 @@ def test_undated_rejection_stays_sticky():
     _rejection("Meta", None)
     _job("Meta", "Analyst", "tracker", "applied", "2026-09-01")
     assert _status("Meta")["status"] == "rejected"
+
+
+def test_spelling_variants_of_one_company_merge():
+    # Intake writes the real name; email carries the sender-derived handle.
+    _job("AlphaSights", "Associate, Client Service", "tracker", "applied", "2026-10-01")
+    _email("Alphasights", "assessment", "2026-10-05", "Your AlphaSights assessment")
+    _job("West Monroe", "Data & Analytics Consulting Intern", "tracker", "applied", "2026-10-01")
+    _email("Westmonroe", "assessment", "2026-10-06", "Interview for West Monroe")
+    apps = {a["company"]: a for a in applications.build_applications()}
+    assert "Alphasights" not in apps and "Westmonroe" not in apps
+    assert apps["AlphaSights"]["roles"] == ["Associate, Client Service"]
+    assert apps["West Monroe"]["roles"] == ["Data & Analytics Consulting Intern"]

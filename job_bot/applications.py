@@ -42,6 +42,7 @@ _CANON: list[tuple[str, str]] = [
     (r"cliftonlarsonallen|^cla$", "CLA"),
     (r"eisneramper", "EisnerAmper"),
     (r"j\.?p\.?\s*morgan|jpmorgan", "JPMorgan"),
+    (r"accenture federal|^afs$", "Accenture Federal Services"),
     (r"federal reserve boar", "Federal Reserve Board"),
     (r"federal reserve bank", "Federal Reserve Bank"),
     (r"grant thornton", "Grant Thornton"),
@@ -58,13 +59,22 @@ _CANON: list[tuple[str, str]] = [
     (r"robinhood", "Robinhood"),
     (r"samramajid|recruitix", "RecruitiX"),
     (r"raymond james", "Raymond James"),
+    # Sender handles that are one employer under a different spelling.
+    (r"^west\s*monroe$|^westmonroe$", "West Monroe"),
+    (r"^delta( air ?lines)?$", "Delta Air Lines"),
+    (r"^united( airlines)?$", "United Airlines"),
+    (r"^arlingtonva$|^arlington county", "Arlington County"),
+    (r"^floridafa$", "Florida Financial"),
+    (r"^beyondfinance$", "Beyond Finance"),
+    (r"^impactadvisors$", "Impact Advisors"),
     (r"enterprise bank", "Enterprise Bank & Trust"),
     (r"american bankers", "American Bankers Association"),
 ]
 
 # Names that should render with specific casing rather than Title-case/UPPER.
 _DISPLAY_FIX = {"pwc": "PwC", "ey": "EY", "kpmg": "KPMG", "rsm": "RSM", "bdo": "BDO",
-                "uhy": "UHY", "usaa": "USAA", "cbiz": "CBIZ", "aba": "ABA", "cla": "CLA"}
+                "uhy": "UHY", "usaa": "USAA", "cbiz": "CBIZ", "aba": "ABA", "cla": "CLA",
+                "aig": "AIG", "nfl": "NFL"}
 
 # Not part of the internship / full-time career search — campus part-time jobs,
 # relay junk, or unresolved senders. Excluded from the applications view.
@@ -91,7 +101,14 @@ _CONFIRMATION_RE = re.compile(
     r"|application is (?:now )?complete"
     r"|successfully (?:applied|submitted)"
     r"|confirming your .{0,30}application"
-    r"|congratulations on applying",
+    r"|congratulations on applying"
+    # Templated ATS confirmation subject, e.g. "KPMG Application - Advisory
+    # Intern ... Job #130961". The body says "congratulations on applying" but
+    # only the subject is persisted, so a confirmation like this was
+    # invisible to the funnel once its (separately, correctly) mis-set
+    # interview_invite category got fixed — the application itself vanished
+    # rather than just losing the false interview flag.
+    r"|\bapplication\b.*\b(?:job|req(?:uisition)?)\s*#?\s*\d+\b",
     re.I,
 )
 
@@ -170,6 +187,20 @@ def canon(name: str | None) -> str | None:
     return n[:1].upper() + n[1:] if n else n
 
 
+def _fold(name: str) -> str:
+    """Case- and punctuation-insensitive identity for a canonical company name."""
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _better_display(a: str, b: str) -> str:
+    """Of two spellings of one company, keep the one a human wrote: internal
+    capitals or spaces ("AlphaSights", "West Monroe") beat a capitalized
+    sender handle ("Alphasights", "Westmonroe")."""
+    def score(n: str) -> tuple:
+        return (any(ch.isupper() for ch in n[1:]), " " in n, len(n))
+    return b if score(b) > score(a) else a
+
+
 def _d(s: str | None) -> str | None:
     """Best-effort YYYY-MM-DD out of a date-ish string."""
     if not s:
@@ -206,7 +237,17 @@ def _build_applications(con, ref_date: date | None) -> list[dict]:
         disp = canon(company)
         if not disp or disp.lower() in _EXCLUDE:
             return None
-        return apps.setdefault(disp, {
+        # Key on a case/punctuation fold, not the display string: emails carry
+        # sender-derived spellings ("Ibm", "Alphasights") while intake rows carry
+        # the real name ("IBM", "AlphaSights"), and keying on the display split
+        # one employer into two funnel rows - one with the roles, one without,
+        # often with different statuses.
+        key = _fold(disp)
+        if key in apps:
+            a = apps[key]
+            a["company"] = _better_display(a["company"], disp)
+            return a
+        return apps.setdefault(key, {
             "company": disp, "roles": set(), "subjects": set(), "n_jobs": 0, "n_emails": 0,
             "first_seen": None, "last_seen": None, "reached_interview": False,
             "has_offer": False, "has_rejection": False, "any_applied_signal": False,

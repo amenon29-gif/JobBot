@@ -18,7 +18,8 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 from .inbox import triage
 
@@ -36,7 +37,14 @@ def _first(d: dict, *keys, default=""):
 
 
 def _norm_date(raw: str) -> str:
-    """Best-effort normalize a Gmail date header to YYYY-MM-DD."""
+    """Best-effort normalize a Gmail date header to YYYY-MM-DD.
+
+    Returns "" when the value can't be parsed. It used to fall back to
+    ``raw[:10]``, which stored fragments like "Mon, 22 Ju" and "23 Aug 202" —
+    strings that look like dates to the schema but parse as nothing, silently
+    corrupting first/last-seen and the ghosting cutoff. An absent date is
+    recoverable; a fabricated one is not.
+    """
     if not raw:
         return ""
     raw = str(raw).strip()
@@ -44,13 +52,29 @@ def _norm_date(raw: str) -> str:
     m = re.match(r"(\d{4})[-/](\d{2})[-/](\d{2})", raw)
     if m:
         return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+    # Gmail sends RFC-2822 headers; parsedate_to_datetime handles the full grammar
+    # (optional weekday, folding whitespace, trailing "(UTC)" comments) that a
+    # fixed strptime list kept missing.
+    try:
+        dt = parsedate_to_datetime(raw)
+        if dt:
+            return dt.strftime("%Y-%m-%d")
+    except (TypeError, ValueError):
+        pass
+    # Epoch milliseconds (Gmail's internalDate).
+    if raw.isdigit() and len(raw) >= 10:
+        try:
+            ts = int(raw) / (1000 if len(raw) > 10 else 1)
+            return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+        except (OverflowError, OSError, ValueError):
+            pass
     for fmt in ("%a, %d %b %Y %H:%M:%S %z", "%a, %d %b %Y %H:%M:%S",
                 "%d %b %Y", "%b %d, %Y", "%Y/%m/%d"):
         try:
             return datetime.strptime(raw[:31].strip(), fmt).strftime("%Y-%m-%d")
         except ValueError:
             continue
-    return raw[:10]
+    return ""
 
 
 def _is_outbound(msg: dict) -> bool:
